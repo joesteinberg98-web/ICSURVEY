@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ice Cream Flavor Survey</title>
+<style>
+  :root {
+    --border: #ddd;
+    --border-strong: #999;
+    --text-primary: #222;
+    --text-secondary: #666;
+    --text-muted: #999;
+    --accent: #4a90d9;
+    --danger: #c0392b;
+    --surface: #f7f7f5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    max-width: 560px;
+    margin: 40px auto;
+    padding: 0 20px;
+    color: var(--text-primary);
+    line-height: 1.5;
+  }
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  p.subtitle { color: var(--text-secondary); margin-top: 0; margin-bottom: 24px; font-size: 15px; }
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 22px;
+    background: white;
+  }
+  .option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    margin-bottom: 10px;
+    transition: border-color 0.15s;
+  }
+  .option:hover { border-color: var(--border-strong); }
+  .option input { margin: 0; width: 16px; height: 16px; }
+  .option span { font-size: 15px; }
+  button {
+    font-family: inherit;
+    font-size: 14px;
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: white;
+    cursor: pointer;
+  }
+  button:hover { background: var(--surface); }
+  button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  button.primary:hover { background: #3d7cc2; }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
+  .error { display: none; color: var(--danger); font-size: 13px; margin-top: 8px; }
+  .nav {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 16px;
+    gap: 8px;
+  }
+  .bar-row { margin-bottom: 16px; }
+  .bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+  .bar-track {
+    background: var(--surface);
+    border-radius: 6px;
+    height: 12px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    background: var(--accent);
+    height: 100%;
+    border-radius: 6px;
+    transition: width 0.3s ease;
+  }
+  .total { font-size: 13px; color: var(--text-muted); margin-top: 16px; }
+  .actions { display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <button id="tally-btn">View tally</button>
+  <button id="survey-btn" class="hidden">Back to survey</button>
+</div>
+
+<div id="survey-view">
+  <h1>What's your favorite ice cream flavor?</h1>
+  <p class="subtitle">Pick one and submit your vote.</p>
+  <div class="card">
+    <div id="options"></div>
+    <p class="error" id="error-msg">Pick a flavor before submitting.</p>
+    <button class="primary" id="submit-btn" style="margin-top: 8px;">Submit vote</button>
+  </div>
+</div>
+
+<div id="results-view" class="hidden">
+  <h1>Results</h1>
+  <p class="subtitle" id="results-subtitle">Tally of all votes submitted on this device.</p>
+  <div class="card">
+    <div id="results-bars"></div>
+    <p class="total" id="total-votes"></p>
+    <div class="actions">
+      <button id="refresh-btn">Refresh</button>
+      <button id="export-btn">Export as CSV</button>
+      <button id="reset-btn">Reset all votes</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY = 'iceCreamSurveyVotes';
+
+  const flavors = [
+    { id: 'chocolate', name: 'Chocolate' },
+    { id: 'vanilla', name: 'Vanilla' },
+    { id: 'strawberry', name: 'Strawberry' },
+    { id: 'mint-choc-chip', name: 'Mint chocolate chip' },
+    { id: 'cookies-and-cream', name: 'Cookies and cream' }
+  ];
+
+  let selected = null;
+
+  function loadVotes() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveVotes(votes) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(votes));
+  }
+
+  const optionsEl = document.getElementById('options');
+  flavors.forEach(f => {
+    const row = document.createElement('label');
+    row.className = 'option';
+    row.innerHTML = `
+      <input type="radio" name="flavor" value="${f.id}">
+      <span>${f.name}</span>
+    `;
+    row.querySelector('input').addEventListener('change', () => {
+      selected = f.id;
+      document.getElementById('error-msg').style.display = 'none';
+      document.querySelectorAll('.option').forEach(o => o.style.borderColor = 'var(--border)');
+      row.style.borderColor = 'var(--border-strong)';
+    });
+    optionsEl.appendChild(row);
+  });
+
+  document.getElementById('submit-btn').addEventListener('click', () => {
+    if (!selected) {
+      document.getElementById('error-msg').style.display = 'block';
+      return;
+    }
+    const votes = loadVotes();
+    votes[selected] = (votes[selected] || 0) + 1;
+    saveVotes(votes);
+    showResults();
+  });
+
+  function showResults() {
+    const votes = loadVotes();
+    const total = flavors.reduce((sum, f) => sum + (votes[f.id] || 0), 0);
+    const barsEl = document.getElementById('results-bars');
+    barsEl.innerHTML = '';
+
+    const sorted = [...flavors].sort((a, b) => (votes[b.id] || 0) - (votes[a.id] || 0));
+    sorted.forEach(f => {
+      const c = votes[f.id] || 0;
+      const pct = total > 0 ? Math.round((c / total) * 100) : 0;
+      const row = document.createElement('div');
+      row.className = 'bar-row';
+      row.innerHTML = `
+        <div class="bar-label">
+          <span>${f.name}</span>
+          <span style="color: var(--text-secondary);">${c} vote${c === 1 ? '' : 's'} (${pct}%)</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%;"></div></div>
+      `;
+      barsEl.appendChild(row);
+    });
+
+    document.getElementById('total-votes').textContent = total + ' total vote' + (total === 1 ? '' : 's');
+    document.getElementById('survey-view').classList.add('hidden');
+    document.getElementById('results-view').classList.remove('hidden');
+    document.getElementById('tally-btn').classList.add('hidden');
+    document.getElementById('survey-btn').classList.remove('hidden');
+  }
+
+  document.getElementById('tally-btn').addEventListener('click', showResults);
+
+  document.getElementById('survey-btn').addEventListener('click', () => {
+    document.getElementById('results-view').classList.add('hidden');
+    document.getElementById('survey-view').classList.remove('hidden');
+    document.getElementById('tally-btn').classList.remove('hidden');
+    document.getElementById('survey-btn').classList.add('hidden');
+  });
+
+  document.getElementById('refresh-btn').addEventListener('click', showResults);
+
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    if (confirm('Reset all votes? This cannot be undone.')) {
+      localStorage.removeItem(STORAGE_KEY);
+      showResults();
+    }
+  });
+
+  document.getElementById('export-btn').addEventListener('click', () => {
+    const votes = loadVotes();
+    let csv = 'Flavor,Votes\n';
+    flavors.forEach(f => {
+      csv += `"${f.name}",${votes[f.id] || 0}\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ice_cream_survey_results.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+</script>
+
+</body>
+</html>
